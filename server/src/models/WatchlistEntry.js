@@ -2,10 +2,6 @@ const mongoose = require("mongoose");
 
 // A symbol a user is watching. Kept deliberately thin — the stock page and the
 // Simulator's watchlist card only need the ticker; prices are fetched live.
-//
-// SECURITY: unauthenticated like the rest of this server today. The acting user
-// comes from the request, not a verified token, until Phase 3 adds
-// verifyIdToken middleware. See docs/audit/backend-audit.md.
 const watchlistEntrySchema = new mongoose.Schema({
     user: {
         type: mongoose.SchemaTypes.ObjectID,

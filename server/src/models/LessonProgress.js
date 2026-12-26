@@ -1,11 +1,6 @@
 const mongoose = require("mongoose");
 
 // Per-user progress through a lesson.
-//
-// SECURITY: like every other endpoint on this server today, the progress
-// routes are unauthenticated — the acting user is taken from the request, not
-// from a verified token, so progress is forgeable until Phase 3 adds
-// verifyIdToken middleware. See docs/audit/backend-audit.md.
 const lessonProgressSchema = new mongoose.Schema({
     user: {
         type: mongoose.SchemaTypes.ObjectID,

@@ -1,55 +1,25 @@
-// Express and the routers
-const   express  =   require("express"),
-        router   =   express.Router(),
-        mongoose =   require("mongoose"),
-        schedule =   require('node-schedule'),
-        axios    =   require('axios');
+const { Cron } = require("croner");
+const { updateAllLeaderboards } = require("./services/leaderboard");
+const { awardForAllSimulators } = require("./services/achievements");
+const { updateMarketMovers } = require("./services/marketMovers");
 
-module.exports  =   router;
+// These only run while the process stays up. On Vercel, have a scheduler call
+// the /admin and /game/achievement job endpoints with CRON_SECRET instead.
 
-// “At minute 0 past every hour.” - https://crontab.guru/#0_*/1_*_*_*
-schedule.scheduleJob('0 */1 * * *', async function(){
-  console.log("Running Scheduled Leaderboard and Top Badge Update At: " + new Date().toGMTString());
-  // For leaderboard calculation - also getting data from the real time stock API
-  await axios({
-    method: 'post',
-    url:
-      process.env.local_route +
-      'admin/leaderboard',
-    headers: {},
-    data: {},
-  }).catch((error) => {
-    console.log("Leaderboard update failed.");
-  });
+async function run(name, task) {
+    try {
+        await task();
+        console.log(`${name} finished.`);
+    } catch (e) {
+        console.error(`${name} failed:`, e.message);
+    }
+}
 
-  // Perform some badge calculation - Give the top badge holder a badge.
-  // Like top 3 holders, and dead last
-  await axios({
-    method: 'post',
-    url:
-      process.env.local_route +
-      'game/achievement',
-    headers: {},
-    data: {},
-  }).catch((error) => {
-    console.log("Total Badge Calulation failed.");
-  });
-
+// Hourly: re-rank the leaderboards, then hand out the badges that depend on them.
+new Cron("0 * * * *", { protect: true }, async () => {
+    await run("Leaderboard update", updateAllLeaderboards);
+    await run("Badge update", awardForAllSimulators);
 });
 
-// Scheduling job to run every day at 10 pm
-// “At 22:00.” - https://crontab.guru/#0_22_*_*_*
-schedule.scheduleJob('0 22 * * *', function(){
-  console.log("Running Scheduled Market Mover Update At: " + new Date().toGMTString());
-  // For market mover - also getting data from the market movers API
-  axios({
-    method: 'post',
-    url:
-      process.env.local_route +
-      'admin/marketmover',
-    headers: {},
-    data: {},
-  }).catch((error) => {
-    console.log("Market Mover update failed.");
-  });
-});
+// Daily at 22:00, server time.
+new Cron("0 22 * * *", { protect: true }, () => run("Market mover update", updateMarketMovers));
