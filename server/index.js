@@ -1,5 +1,4 @@
-const express         =   require("express"),
-      mongoose        =   require("mongoose");
+const express         =   require("express");
 
 // Loading all the mongoose schematics routes.
 require("./src/models/User");
@@ -36,10 +35,8 @@ if (process.env.REACT_APP_DEVELOPMENT == "true") {
   console.log("Developement mode is Enabled.");
 }
 
-const DB = process.env.REACT_APP_DB || "mongodb://localhost/finberry";
-mongoose.connect(DB, () => {
-  console.log("Database Connected");
-});
+const { connectDB, requireDB } = require("./src/db");
+connectDB().catch((e) => console.error("Database connection failed:", e.name, e.message));
           
 const Accounts        =   require("./src/routes/Account"),
       Educational     =   require("./src/routes/Educational"),
@@ -61,6 +58,7 @@ app.use(express.urlencoded({ extended: true }));
 const scheduleTasks =  require("./src/scheduleTasks");
 
 //Routes
+app.use(["/account", "/educational", "/game", "/admin"], requireDB);
 app.use("/account", Accounts);
 app.use("/educational", Educational);
 app.use("/game", Game);
