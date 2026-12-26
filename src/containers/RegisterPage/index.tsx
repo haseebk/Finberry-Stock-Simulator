@@ -1,13 +1,11 @@
 import { Box, Button, Container, Grid, TextField, Typography } from "@mui/material";
 import { Link } from 'react-router-dom';
-import axios from "axios";
+import api from "@/api/client";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { useContext, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import FirebaseContext from "../../context/firebase";
 import UserContext from "../../context/user";
-
-const route = process.env.REACT_APP_FINBERRY_DEVELOPMENT === "true" ? 'http://localhost:5000/' : "https://finberry-stock-simulator-server.vercel.app/";
 
 const RegisterPage = () => {
   const { auth } = useContext(FirebaseContext);
@@ -46,8 +44,8 @@ const RegisterPage = () => {
         signupState.password
       )
         .then((result: any) => {
-          axios
-            .post(route + 'account/user', {
+          api
+            .post('account/user', {
               firstName: signupState.firstName,
               lastName: signupState.lastName,
               email: signupState.email,

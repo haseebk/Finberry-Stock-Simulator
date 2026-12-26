@@ -1,14 +1,10 @@
 import axios from 'axios';
 import { auth } from '@/lib/firebase';
 
-// Single source of truth for the API base URL, replacing the ternary that was
-// copy-pasted into ~10 page files. Prefer REACT_APP_API_URL; otherwise fall back
-// to the historical dev/prod switch so existing environments keep working.
-const baseURL =
-  process.env.REACT_APP_API_URL ||
-  (process.env.REACT_APP_FINBERRY_DEVELOPMENT === 'true'
-    ? 'http://localhost:5000/'
-    : 'https://finberry-stock-simulator-server.vercel.app/');
+// Single source of truth for the API base URL. Production builds must set
+// REACT_APP_API_URL (vite.config.ts fails the build otherwise); without it we
+// only ever talk to a local server.
+const baseURL = (process.env.REACT_APP_API_URL || 'http://localhost:5000').replace(/\/*$/, '/');
 
 const api = axios.create({ baseURL });
 

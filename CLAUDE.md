@@ -8,7 +8,7 @@ Finberry is a beginner-friendly **stock-trading simulator / finance-education** 
 
 **Monorepo layout** (single git repo):
 - **Client** — Vite + React 18 + TypeScript at the repo root (`index.html`, `src/`, `public/`). MUI v5 (being replaced) + Tailwind + shadcn/ui + react-router v6 + Firebase Auth + axios. MUI and Tailwind coexist during the migration; new UI is Tailwind/shadcn (see redesign docs).
-- **Server** — Express + Mongoose (MongoDB) in `server/`. Plain CommonJS JavaScript. Stock data from Twelve Data. Deployed to Vercel (`finberry-stock-simulator-server.vercel.app`).
+- **Server** — Express + Mongoose (MongoDB) in `server/`. Plain CommonJS JavaScript. Stock data from Twelve Data. Deployed as its own Vercel project (Root Directory `server`).
 
 The redesign direction, tokens, and screen specs are captured in `docs/redesign/`.
 
@@ -32,9 +32,9 @@ npm run populate                 # ⚠️ seeds the DB — DROPS the entire data
 ```
 
 **Environment**: copy `.env.example` to `.env` (gitignored) and fill in values from the maintainer. Required vars:
-- Client (Vite inlines `REACT_APP_*` into the bundle via the `process.env` shim in `vite.config.ts`): six `REACT_APP_FINBERRY_*` Firebase keys (`src/config.tsx`), `REACT_APP_FINBERRY_DEVELOPMENT` (`true` → talk to `localhost:5000`, else the Vercel prod URL).
+- Client (only names in `CLIENT_ENV_VARS` in `vite.config.ts` are inlined into the public bundle; never add secrets there): six `REACT_APP_FINBERRY_*` Firebase keys (`src/config.tsx`) and `REACT_APP_API_URL` (API server; defaults to `http://localhost:5000`, required on Vercel).
 - Server: `REACT_APP_DB` (Mongo connection string; falls back to `mongodb://localhost/finberry`), `REACT_APP_FINBERRY_TWELVEDATA_API_KEY`, `REACT_APP_DEVELOPMENT` (gates dev-only/admin commands), `PORT`.
-- Note the two **separate** dev flags: `REACT_APP_FINBERRY_DEVELOPMENT` (base-URL select) vs `REACT_APP_DEVELOPMENT` (dev-command gate). Setting one is not setting the other.
+- Two **separate** server dev flags: `REACT_APP_FINBERRY_DEVELOPMENT` (server calls itself on localhost) vs `REACT_APP_DEVELOPMENT` (dev-command gate, including database wipes; never `true` in production). `SERVER_URL` optionally overrides the server's own base URL.
 
 ## Architecture map
 
@@ -93,7 +93,7 @@ The codebase is inconsistent today; **new and modified code should follow these*
 - Cron jobs (`scheduleTasks.js`) rely on a long-lived process and **won't run on Vercel serverless**; NodeCache is per-instance so the Twelve Data rate limit gets hit harder than the TTLs imply.
 - `GamePortfolioPage` is a live route serving a placeholder ("sus"); `ContactPage`'s submit is commented out; `BuyPremiumPage` links a Stripe **test** URL. Don't treat these as working features.
 - Route paths are declared capitalized (`/Login`) but linked lowercase (`/login`) — works only because react-router v6 is case-insensitive.
-- No `.env` in the working tree → Firebase auth is **disabled** (handled gracefully, logs a warning) and `src/api/client.ts` falls back to the **production** API. To run against a local server, set `REACT_APP_FINBERRY_DEVELOPMENT=true` in `.env` (see `.env.example`).
+- No `.env` in the working tree → Firebase auth is **disabled** (handled gracefully, logs a warning) and `src/api/client.ts` uses `http://localhost:5000`. Set `REACT_APP_API_URL` to use another server.
 - The live `game/marketmovers` feed can repeat a symbol — key list rows by index, not by symbol.
 - `TopNav`'s `balance` prop has **no default** and hides the cash chip when omitted. Don't reintroduce a `'$0.00'` fallback — it made Markets and Learn show a permanently wrong balance.
 
