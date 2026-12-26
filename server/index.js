@@ -1,6 +1,5 @@
 const express         =   require("express"),
-      helmet          =   require("helmet"),
-      mongoose        =   require("mongoose");
+      helmet          =   require("helmet");
 
 // Loading all the mongoose schematics routes.
 require("./src/models/User");
@@ -23,11 +22,8 @@ require('dotenv').config();
 
 const PORT = process.env.PORT || 5000;
 
-const DB = process.env.REACT_APP_DB || "mongodb://localhost/finberry";
-mongoose.connect(DB).then(
-  () => console.log("Database Connected"),
-  (err) => console.error("Database connection failed:", err.message)
-);
+const { connectDB, requireDB } = require("./src/db");
+connectDB().catch((e) => console.error("Database connection failed:", e.name, e.message));
 
 const Accounts        =   require("./src/routes/Account"),
       Educational     =   require("./src/routes/Educational"),
@@ -52,6 +48,7 @@ app.use(express.json({ limit: "200kb" }));
 app.use(rejectOperators);
 
 //Routes
+app.use(["/account", "/educational", "/game", "/admin"], requireDB);
 app.use("/account", Accounts);
 app.use("/educational", Educational);
 app.use("/game", Game);
