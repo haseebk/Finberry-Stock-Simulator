@@ -11,7 +11,7 @@ import AccountCircle from '@mui/icons-material/AccountCircle';
 
 interface Props {
     links: Link[]; 
-};
+}
 
 interface Link {
     title: string;
@@ -39,8 +39,7 @@ const Dropdown: React.FC<Props> = ({ links }) => {
         setAnchorEl(null);
 
         signOut(auth)
-            .then((servResult: any) => {
-                console.log(servResult);
+            .then(() => {
                 setError("");
                 navigate("/");
             })

@@ -55,8 +55,7 @@ const RegisterPage = () => {
               preferredName: 'test',
               permissionLevel: '0',
             })
-            .then((servResult: any) => {
-              console.log(servResult)
+            .then(() => {
               setError('')
               setMove(false)
               setSignupState(defaultValues)

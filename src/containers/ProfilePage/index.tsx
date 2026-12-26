@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import UserContext from '@/context/user';
 import {
   AreaChart,
@@ -27,9 +27,8 @@ const ProfilePage = () => {
   const { user: authUser } = useContext(UserContext) ?? { user: null };
   const { email: routeEmail } = useParams<{ email: string }>();
 
-  // The route carries the email, but fall back to the signed-in user so the
-  // page still works when linked without one.
-  const email = routeEmail ?? authUser?.email ?? null;
+  // This page is always your own; other people's are at /investor/:id.
+  const email: string | null = authUser?.email ?? null;
 
   const {
     user,
@@ -68,6 +67,10 @@ const ProfilePage = () => {
         year: 'numeric',
       })
     : null;
+
+  if (email && routeEmail?.toLowerCase() !== email.toLowerCase()) {
+    return <Navigate to={`/Profile/${encodeURIComponent(email)}`} replace />;
+  }
 
   return (
     <div className="min-h-screen bg-bg font-sans text-ink">

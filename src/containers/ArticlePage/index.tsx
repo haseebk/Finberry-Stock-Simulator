@@ -5,6 +5,7 @@ import UserContext from '@/context/user';
 import { BrandFooter, Pill, Skeleton, SkeletonText, TopNav } from '@/components/brand';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { webLink } from '@/lib/format';
 import LessonThumb from '../ArticlesPage/LessonThumb';
 import type { Lesson, LessonProgress } from '../ArticlesPage/types';
 
@@ -138,10 +139,10 @@ const LessonPage = () => {
                   {lesson.content}
                 </p>
 
-                {lesson.externalLink && lesson.externalLink !== 'N/A' && (
+                {webLink(lesson.externalLink) && (
                   <p className="mt-5 text-[14px]">
                     <a
-                      href={lesson.externalLink}
+                      href={webLink(lesson.externalLink)!}
                       target="_blank"
                       rel="noreferrer noopener"
                       className="font-semibold text-violet"

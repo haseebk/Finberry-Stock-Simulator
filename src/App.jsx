@@ -70,7 +70,7 @@ function Shell({ user }) {
         <Route path="/Preview" element={<PreviewPage />} />
         <Route path="/Markets" element={<MarketsPage />} />
         <Route path="/stock/:symbol" element={<StockPage />} />
-        <Route path="/investor/:email" element={<UserProfilePage />} />
+        <Route path="/investor/:id" element={<UserProfilePage />} />
         <Route
           path="/Profile/:email"
           element={

@@ -16,6 +16,11 @@ export const signedUsd = (n: number) => (n >= 0 ? '+' : '-') + usd(Math.abs(n));
 export const signedPct = (n: number, decimals = 2) =>
   (n >= 0 ? '+' : '') + n.toFixed(decimals) + '%';
 
+/** The link if it is a web address, else null: `javascript:` links run code. */
+export function webLink(url?: string | null) {
+  return url && /^https?:\/\//i.test(url) ? url : null;
+}
+
 /** "Good morning" / "Good afternoon" / "Good evening" for the page greeting. */
 export function greeting(date = new Date()) {
   const h = date.getHours();

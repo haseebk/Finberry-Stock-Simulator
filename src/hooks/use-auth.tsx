@@ -17,8 +17,10 @@ export default function useAuthListener() {
     const listener = onAuthStateChanged(auth, (authUser) => {
       // store auth in local storage when user signs in
       if (authUser) {
-        localStorage.setItem("firebaseAuthUser", JSON.stringify(authUser));
-        setUser(authUser);
+        // (only what the pages need: the full object includes the session tokens)
+        const { uid, email } = authUser;
+        localStorage.setItem("firebaseAuthUser", JSON.stringify({ uid, email }));
+        setUser({ uid, email });
       } else {
         //clear the local storage when the user sign out
         localStorage.removeItem("firebaseAuthUser");

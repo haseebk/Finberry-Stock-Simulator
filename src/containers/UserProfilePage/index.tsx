@@ -20,20 +20,19 @@ import CompareCard from './CompareCard';
 import { useUserProfile } from './useUserProfile';
 
 const UserProfilePage = () => {
-  const { email: raw } = useParams<{ email: string }>();
-  const subjectEmail = raw ?? '';
+  const { id: subjectId = '' } = useParams<{ id: string }>();
   const { user } = useContext(UserContext) ?? { user: null };
   const viewerEmail: string | null = user?.email ?? null;
 
-  const p = useUserProfile(subjectEmail, viewerEmail);
+  const p = useUserProfile(subjectId, viewerEmail);
   const profile = p.profile;
-  const isSelf = !!viewerEmail && viewerEmail.toLowerCase() === subjectEmail.toLowerCase();
+  const isSelf = !!viewerEmail && !!profile?.isSelf;
 
   const displayName = useMemo(() => {
-    if (!profile) return subjectEmail;
+    if (!profile) return 'Investor';
     const full = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim();
-    return profile.preferredName?.trim() || full || profile.username || profile.email;
-  }, [profile, subjectEmail]);
+    return profile.preferredName?.trim() || full || profile.username || 'Investor';
+  }, [profile]);
 
   const handle = profile?.username ? '@' + profile.username.toLowerCase().replace(/\s+/g, '.') : '';
   const league = p.subjectStanding
@@ -147,7 +146,7 @@ const UserProfilePage = () => {
                     ))}
                   {isSelf && (
                     <Link
-                      to={`/Profile/${encodeURIComponent(subjectEmail)}`}
+                      to={`/Profile/${encodeURIComponent(viewerEmail)}`}
                       className="text-[13px] font-semibold text-violet no-underline"
                     >
                       This is you — open your profile →

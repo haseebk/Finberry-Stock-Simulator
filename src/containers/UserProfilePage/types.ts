@@ -24,7 +24,9 @@ export interface PublicTrade {
 }
 
 export interface PublicProfile {
-  email: string;
+  _id: string;
+  /** Whether this is the signed-in user's own profile. */
+  isSelf: boolean;
   username?: string;
   createdAt?: string;
   firstName?: string;

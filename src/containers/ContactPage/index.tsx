@@ -1,6 +1,5 @@
 import { Box, Button, Container, Grid, TextField, Typography } from "@mui/material";
 import { Link } from 'react-router-dom';
-import axios from "axios";
 import { useContext, useState } from "react";
 
 const ContactPage = () => {
