@@ -33,7 +33,12 @@ Then on a seperate terminal while keeping the terminal running the server
 ### populating the database
 
 - cd to the server directory
-- Run "npm run populate" to populate all database models
+- Run "npm run populate" to populate all database models (this deletes everything in the database first, so it only runs against a local MongoDB)
+
+### running the server tests
+
+- cd to the server directory
+- Run "npm test"
 
 ### firebase config
 

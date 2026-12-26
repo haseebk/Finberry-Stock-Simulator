@@ -18,7 +18,7 @@ The redesign direction, tokens, and screen specs are captured in `docs/redesign/
 npm install          # root: installs client deps
 cd server && npm install && cd ..
 
-npm start            # runs client (Vite, :3000) + server (nodemon, :5000) via concurrently
+npm start            # runs client (Vite, :3000) + server (node --watch, :5000) via concurrently
 npm run dev          # client only (Vite dev server, :3000)
 npm run build        # production client build (Vite → build/)
 npm run preview      # serve the production build locally
@@ -26,15 +26,15 @@ npm run lint         # ESLint
 npm run format       # Prettier --write over src/
 
 cd server
-npm run dev-server-development   # server only, nodemon
+npm run dev-server-development   # server only, restarts on changes
 npm run dev-server               # server only, plain node
-npm run populate                 # ⚠️ seeds the DB — DROPS the entire database first (see Pitfalls)
+npm run populate                 # ⚠️ seeds the DB — DROPS it first; refuses anything but a local MongoDB
+npm test                         # API tests against an in-memory MongoDB; no network or .env needed
 ```
 
 **Environment**: copy `.env.example` to `.env` (gitignored) and fill in values from the maintainer. Required vars:
 - Client (only names in `CLIENT_ENV_VARS` in `vite.config.ts` are inlined into the public bundle; never add secrets there): six `REACT_APP_FINBERRY_*` Firebase keys (`src/config.tsx`) and `REACT_APP_API_URL` (API server; defaults to `http://localhost:5000`, required on Vercel).
-- Server: `REACT_APP_DB` (Mongo connection string; falls back to `mongodb://localhost/finberry`), `REACT_APP_FINBERRY_TWELVEDATA_API_KEY`, `REACT_APP_DEVELOPMENT` (gates dev-only/admin commands), `PORT`.
-- Two **separate** server dev flags: `REACT_APP_FINBERRY_DEVELOPMENT` (server calls itself on localhost) vs `REACT_APP_DEVELOPMENT` (dev-command gate, including database wipes; never `true` in production). `SERVER_URL` optionally overrides the server's own base URL.
+- Server: `REACT_APP_DB` (Mongo connection string; falls back to `mongodb://localhost/finberry`), `REACT_APP_FINBERRY_TWELVEDATA_API_KEY`, `FIREBASE_PROJECT_ID` (**required**: without it every signed-in request gets a 503), `ADMIN_FIREBASE_UIDS`, `ALLOWED_ORIGINS`, `CRON_SECRET` (optional), `PORT`. See `.env.example`.
 
 ## Architecture map
 
@@ -45,10 +45,11 @@ npm run populate                 # ⚠️ seeds the DB — DROPS the entire data
 - Routes: `/`, `/Login`, `/Register`, `/PasswordReset`, `/Articles`, `/Article/:id`, `/Profile/:email`, `/SimulatorPortfolio`, `/GamePortfolio`, `/Leaderboards`, `/CoachPortal/:email`, `/CoachCatalogue`, `/CoachRegistration`, `/BuyPremium`, `/FAQ`, `/Contact`, `/About`, `*`.
 
 **Server** (`server/`):
-- `index.js` — entry; requires all 16 models, connects Mongo, mounts 5 routers, `app.listen`.
-- `src/routes/` — `Account.js` (2127 lines), `Game.js` (1710), `Admin.js`, `Stock.js`, `Educational.js`. Mounted at `/account`, `/game`, `/admin`, `/stock`, `/educational`. **All business logic is inline in route handlers** (no controllers/services yet).
+- `index.js` — entry; requires all models, connects Mongo, applies security middleware, mounts 5 routers, `app.listen`. Vercel finds the server by looking for a file that requires `express`, so do not add `app.js`, `server.js` or `src/index.js`.
+- `src/routes/` — `Account.js`, `Game.js`, `Admin.js`, `Stock.js`, `Educational.js`. Mounted at `/account`, `/game`, `/admin`, `/stock`, `/educational`.
+- `src/middleware/` — `auth.js` (who is calling), `security.js` (CORS, rate limits), `errors.js`. `src/lib/input.js` validates request values. `src/services/` holds shared logic (Twelve Data, trading, valuation, leaderboards, badges).
 - `src/models/` — 16 Mongoose schemas (User, Badge, UserBadge, Article, Simulator, SimulatorEnrollment, Holding, TradeTransaction, MarketMovers, CoachingProfile/Coach/Client/Session, ChatMessage, Review, PaymentHistory).
-- `src/scheduleTasks.js` — node-schedule crons (hourly leaderboard/achievements; daily 22:00 market movers). **These do not fire on Vercel serverless** — see Pitfalls.
+- `src/scheduleTasks.js` — croner jobs (hourly leaderboard/achievements; daily 22:00 market movers). **These do not fire on Vercel serverless** — see Pitfalls.
 - Buy/sell trade endpoint: `POST /game/simulator/:simulatorID/:email`.
 
 For a full assessment of current state, read the audits in `docs/audit/` before large changes.
@@ -77,20 +78,22 @@ The codebase is inconsistent today; **new and modified code should follow these*
 - Fonts: **Bricolage Grotesque** (display), **Hanken Grotesk** (body), **JetBrains Mono** (numbers). Not Fredoka.
 
 **Server (Node/Express):**
-- **Verify identity server-side** — mutating endpoints must check a Firebase ID token (Admin SDK) and derive the user from it, never trust an `:email` in the URL.
-- **Never trust client-supplied prices** — look up the price server-side for trades.
-- Validate/whitelist inputs (guard against NoSQL operator injection via query params). Use `== null` checks so legitimate `0` values aren't rejected.
-- Correct HTTP status codes (404/500/401/403), not 400 for everything; don't leak `e.message` to clients.
-- `async/await` only (no `.then()` pyramids, no `new Promise(async …)`). Add `try/catch` + error middleware.
-- **No self-HTTP-calls** — call functions directly; extract shared services instead of routes POSTing to their own base URL.
+- **Every route that writes, or reads private data, needs a guard** from `middleware/auth.js`: `requireUser` (acts as `req.user`), `requireUserOrAdmin`, `requireAdmin` or `requireJobRunner`. Never take the acting user from the request; check a client-sent email or ID with `assertOwnEmail`/`assertOwnId`.
+- **Never return another person's email** or other contact details. Other users are identified by `_id`.
+- **Never trust client-supplied prices** — trades are priced in `services/trading.js`. Change balances and holdings with atomic updates, not read-then-save.
+- Read request values through `lib/input.js`, and list the fields a request may set. Use `== null` checks so legitimate `0` values aren't rejected.
+- Throw `HttpError(status, message)` for anything the caller should see. Other errors are logged and returned as a generic 500, so never send `e.message`.
+- `async/await` only (no `.then()` pyramids, no `new Promise(async …)`). Express 5 passes rejected handlers to the error middleware, so `try/catch` is only for real recovery.
+- **No self-HTTP-calls** — call the functions in `src/services/`.
 
 ## Pitfalls (things that will bite you)
 
-- `npm run populate` calls `dropDatabase()` **unconditionally** on whatever `REACT_APP_DB` points to. Never run it against a non-local DB.
+- `npm run populate` deletes everything in the database first. It only accepts a MongoDB on this machine.
 - The leaderboard route path is misspelled **`learderboard`** (both server and the frontend copy). If you fix it, keep a deprecated alias so the client keeps working.
-- The server currently has **no authentication at all** — do not assume any endpoint is protected. Adding auth is a priority (see `docs/audit/backend-audit.md`).
-- Trade prices are client-supplied and unvalidated — leaderboards are forgeable until this is fixed.
-- Cron jobs (`scheduleTasks.js`) rely on a long-lived process and **won't run on Vercel serverless**; NodeCache is per-instance so the Twelve Data rate limit gets hit harder than the TTLs imply.
+- Admins are the Firebase UIDs in `ADMIN_FIREBASE_UIDS`. `User.permissionLevel` is **not** trusted: anyone could write it before the API had authentication.
+- Emails are not verified at sign-up. Existing user records are linked to the first Firebase account that signs in with their email (`firebaseUid`).
+- The client still sends `price` and `transactionTime` with trades; the server ignores both.
+- Cron jobs (`scheduleTasks.js`) rely on a long-lived process and **won't run on Vercel serverless**; a scheduler can call `POST /admin/leaderboard`, `/game/achievement` and `/admin/marketmover` with `CRON_SECRET`. Caches and rate limits are per instance.
 - `GamePortfolioPage` is a live route serving a placeholder ("sus"); `ContactPage`'s submit is commented out; `BuyPremiumPage` links a Stripe **test** URL. Don't treat these as working features.
 - Route paths are declared capitalized (`/Login`) but linked lowercase (`/login`) — works only because react-router v6 is case-insensitive.
 - No `.env` in the working tree → Firebase auth is **disabled** (handled gracefully, logs a warning) and `src/api/client.ts` uses `http://localhost:5000`. Set `REACT_APP_API_URL` to use another server.
