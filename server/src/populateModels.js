@@ -1,22 +1,13 @@
-const   mongoose = require("mongoose"),
-        fs = require("fs"),
-        Article = require("./models/Article"),
-        User = require("./models/User");
-        
+const mongoose = require("mongoose");
+const Article = require("./models/Article");
+const User = require("./models/User");
+
+require("dotenv").config();
 const DB = process.env.REACT_APP_DB || "mongodb://localhost/finberry";
 
-mongoose.connect(DB, () => {
-    console.log("Database Connected");
-    mongoose.connection.db.dropDatabase();
-    console.log("Dropping current database");
-  });
-
-
-function sleep(ms) {
-    return new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
-}  
+// This script deletes everything in the database first, so it only runs against
+// a MongoDB on this machine.
+const LOCAL_DB = /^mongodb:\/\/([^@/]*@)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|\?|$)/;
 
 const addArticle = async (
     title,
@@ -24,7 +15,7 @@ const addArticle = async (
     content,
     externalLink,
     firstPosted,
-    lastUpdate,
+    dateLastUpdated,
 ) => {
     const article = new Article({
         title: title,
@@ -32,11 +23,12 @@ const addArticle = async (
         content: content,
         externalLink: externalLink,
         firstPosted: firstPosted,
-        lastUpdate: lastUpdate,
+        author: "Finberry",
+        dateLastUpdated: dateLastUpdated,
     })
 
     await article.save();
-    console.log(`Article ${article} added`);
+    console.log(`Article "${title}" added`);
 }
 
 const addUser = async (
@@ -63,11 +55,17 @@ const addUser = async (
     })
 
     await user.save();
-    console.log(`User ${user} added`);
+    console.log(`User ${username} added`);
 }
 
 const insertData = async () => {
-    await sleep(1000);
+    if (!LOCAL_DB.test(DB)) {
+        throw new Error("Refusing to run: REACT_APP_DB is not a local database, and this deletes everything in it.");
+    }
+    await mongoose.connect(DB);
+    console.log("Dropping current database");
+    await mongoose.connection.dropDatabase();
+
     await addArticle(
         "article 1",
         "First article description",
@@ -119,4 +117,9 @@ const insertData = async () => {
     );
 }
 
-insertData();
+insertData()
+    .catch((e) => {
+        console.error(e.message);
+        process.exitCode = 1;
+    })
+    .finally(() => mongoose.disconnect());

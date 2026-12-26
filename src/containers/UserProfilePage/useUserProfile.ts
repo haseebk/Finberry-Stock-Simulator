@@ -10,14 +10,13 @@ function serverMessage(e: unknown, fallback: string) {
   return typeof msg === 'string' && msg ? msg : fallback;
 }
 
-/** Best-ranked standing for an email across every board. */
-function standingFor(boards: Leaderboard[], email: string | null) {
-  if (!email) return null;
+type Entry = Leaderboard['orderedSimulatorEnrollments'][number];
+
+/** Best-ranked standing across every board for the player `isPlayer` picks out. */
+function standingFor(boards: Leaderboard[], isPlayer: (entry: Entry) => boolean) {
   const found = boards
     .map((b) => {
-      const mine = (b.orderedSimulatorEnrollments ?? []).find(
-        (e) => e.user?.email?.toLowerCase() === email.toLowerCase()
-      );
+      const mine = (b.orderedSimulatorEnrollments ?? []).find(isPlayer);
       return mine
         ? {
             title: b.title,
@@ -42,7 +41,7 @@ function standingFor(boards: Leaderboard[], email: string | null) {
 const returnOf = (s: { total: number; startFund: number } | null) =>
   s && s.startFund > 0 ? ((s.total - s.startFund) / s.startFund) * 100 : null;
 
-export function useUserProfile(subjectEmail: string, viewerEmail: string | null) {
+export function useUserProfile(subjectId: string, viewerEmail: string | null) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [boards, setBoards] = useState<Leaderboard[]>([]);
   const [follow, setFollow] = useState<FollowState>({
@@ -60,14 +59,14 @@ export function useUserProfile(subjectEmail: string, viewerEmail: string | null)
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!subjectEmail) return;
+    if (!subjectId) return;
     let cancelled = false;
     setLoading(true);
     setError('');
 
     (async () => {
       const [profileRes, boardRes] = await Promise.allSettled([
-        api.get<PublicProfile>('account/publicprofile', { params: { email: subjectEmail } }),
+        api.get<PublicProfile>('account/publicprofile', { params: { user: subjectId } }),
         api.get<Leaderboard[]>('game/balancecalculation/balance/learderboard'),
       ]);
       if (cancelled) return;
@@ -89,16 +88,16 @@ export function useUserProfile(subjectEmail: string, viewerEmail: string | null)
     return () => {
       cancelled = true;
     };
-  }, [subjectEmail]);
+  }, [subjectId]);
 
   // Follow counts + whether the viewer follows this investor.
   useEffect(() => {
-    if (!subjectEmail) return;
+    if (!subjectId) return;
     let cancelled = false;
     setFollowLoading(true);
     api
       .get<FollowState>('account/follow', {
-        params: { email: subjectEmail, viewerEmail: viewerEmail ?? undefined },
+        params: { user: subjectId },
       })
       .then((res) => {
         if (!cancelled && res.data) setFollow(res.data);
@@ -112,7 +111,7 @@ export function useUserProfile(subjectEmail: string, viewerEmail: string | null)
     return () => {
       cancelled = true;
     };
-  }, [subjectEmail, viewerEmail]);
+  }, [subjectId, viewerEmail]);
 
   // The viewer's own trades and holdings, for the comparison.
   useEffect(() => {
@@ -147,7 +146,7 @@ export function useUserProfile(subjectEmail: string, viewerEmail: string | null)
   }, [viewerEmail]);
 
   const toggleFollow = useCallback(async () => {
-    if (!viewerEmail || !subjectEmail) return;
+    if (!viewerEmail || !subjectId) return;
     const next = !follow.viewerFollows;
     setFollow((f) => ({
       ...f,
@@ -156,14 +155,9 @@ export function useUserProfile(subjectEmail: string, viewerEmail: string | null)
     }));
     try {
       if (next) {
-        await api.post('account/follow', {
-          followerEmail: viewerEmail,
-          followingEmail: subjectEmail,
-        });
+        await api.post('account/follow', { following: subjectId });
       } else {
-        await api.delete('account/follow', {
-          params: { followerEmail: viewerEmail, followingEmail: subjectEmail },
-        });
+        await api.delete('account/follow', { params: { following: subjectId } });
       }
     } catch (e) {
       setFollow((f) => ({
@@ -173,10 +167,14 @@ export function useUserProfile(subjectEmail: string, viewerEmail: string | null)
       }));
       setError(serverMessage(e, 'Could not update your follow.'));
     }
-  }, [viewerEmail, subjectEmail, follow.viewerFollows]);
+  }, [viewerEmail, subjectId, follow.viewerFollows]);
 
-  const subjectStanding = useMemo(() => standingFor(boards, subjectEmail), [boards, subjectEmail]);
-  const viewerStanding = useMemo(() => standingFor(boards, viewerEmail), [boards, viewerEmail]);
+  const subjectStanding = useMemo(
+    () => standingFor(boards, (e) => e.user?._id === subjectId),
+    [boards, subjectId]
+  );
+  // The server only sends an email on the viewer's own entry.
+  const viewerStanding = useMemo(() => standingFor(boards, (e) => !!e.user?.email), [boards]);
 
   const viewerStats = useMemo(() => computeTradeStats(viewerTrades), [viewerTrades]);
 
@@ -207,7 +205,7 @@ export function useUserProfile(subjectEmail: string, viewerEmail: string | null)
         symbols: viewerHoldings.map((h) => h.symbol),
       },
       them: {
-        label: profile.username ?? profile.email,
+        label: profile.username ?? 'Them',
         returnPct: returnOf(subjectStanding),
         value: subjectStanding?.total ?? null,
         rank: subjectStanding?.rank ?? null,

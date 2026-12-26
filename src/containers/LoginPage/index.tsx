@@ -1,6 +1,5 @@
 import { Box, Button, Container, Grid, TextField, Typography } from "@mui/material";
 import { Link } from 'react-router-dom';
-import axios from "axios";
 import { useContext, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { signInWithEmailAndPassword } from "firebase/auth";
@@ -35,8 +34,7 @@ const LoginPage = () => {
         loginState.email,
         loginState.password
       )
-        .then((servResult: any) => {
-          console.log(servResult);
+        .then(() => {
           setError("");
           setLoginState(defaultValues);
           navigate("/profile/" + loginState.email);

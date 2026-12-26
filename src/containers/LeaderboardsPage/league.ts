@@ -38,11 +38,11 @@ export const MEDAL: Record<number, string> = {
 
 /**
  * A handle for display. The user model has no handle field, so it is derived
- * from the username (or the email local part) — never shown as authoritative.
+ * from the username — never shown as authoritative.
  */
-function handleFor(user: { username?: string; email: string } | null) {
-  const base = user?.username?.trim() || (user?.email ?? '').split('@')[0];
-  return '@' + base.toLowerCase().replace(/\s+/g, '.');
+function handleFor(user: { username?: string } | null) {
+  const base = user?.username?.trim();
+  return base ? '@' + base.toLowerCase().replace(/\s+/g, '.') : '';
 }
 
 export function toRows(board: Leaderboard | null, myEmail: string | null): LeaderRow[] {
@@ -58,9 +58,9 @@ export function toRows(board: Leaderboard | null, myEmail: string | null): Leade
       return {
         id: e._id,
         rank: e.lastCalculatedRanking,
-        name: e.user?.username?.trim() || (e.user?.email ?? '').split('@')[0] || 'Unknown',
+        name: e.user?.username?.trim() || 'Private investor',
         handle: handleFor(e.user),
-        email: e.user?.email ?? '',
+        userId: e.user?._id ?? null,
         total: value,
         // Guard the divide-by-zero a misconfigured simulator would cause.
         returnPct: start > 0 ? ((value - start) / start) * 100 : 0,

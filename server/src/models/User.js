@@ -7,6 +7,15 @@ const userSchema = new mongoose.Schema({
     required: true,
     unique: true,
   },
+  firebaseUid: {
+    // The Firebase account this record belongs to. Optional: records created
+    // before it existed are linked the next time their owner signs in.
+    type: String,
+    required: false,
+    unique: true,
+    sparse: true,
+    select: false,
+  },
   username: {
     // Each user has an unique username.
     type: String,
@@ -34,6 +43,7 @@ const userSchema = new mongoose.Schema({
     required: false,
   },
   permissionLevel: {
+    // Informational only: admins are set with ADMIN_FIREBASE_UIDS (see middleware/auth.js).
     // Let 0 be base permission, 1 be moderator, 2 be administrator, and 3 be master authority, the order may be re-arranged as needed.
     type: Number,
     required: true,

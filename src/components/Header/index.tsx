@@ -216,8 +216,7 @@ const Header: React.FC<Props> = ({ isAuthenticated }) => {
   const navigate = useNavigate()
   const handleSumbit = (e: any) => {
     signOut(auth)
-      .then((servResult: any) => {
-        console.log(servResult)
+      .then(() => {
         setError('')
         navigate('/')
       })

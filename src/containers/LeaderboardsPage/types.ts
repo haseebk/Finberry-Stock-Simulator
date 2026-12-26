@@ -3,12 +3,14 @@
 
 export interface LeaderboardUser {
   _id: string;
-  email: string;
+  /** Only present on the signed-in user's own entry. */
+  email?: string;
   username?: string;
 }
 
 export interface RankedEnrollment {
   _id: string;
+  /** Null when the player hid themselves from leaderboards. */
   user: LeaderboardUser | null;
   lastCalculatedRanking: number;
   lastCalculatedTotal: number;
@@ -31,7 +33,8 @@ export interface LeaderRow {
   rank: number;
   name: string;
   handle: string;
-  email: string;
+  /** Null when the player has no public profile to link to. */
+  userId: string | null;
   total: number;
   returnPct: number;
   league: League;

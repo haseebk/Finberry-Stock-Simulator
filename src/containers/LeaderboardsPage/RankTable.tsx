@@ -91,13 +91,17 @@ function Row({ r }: { r: LeaderRow }) {
       <div className="flex min-w-0 items-center gap-3">
         <Avatar name={r.name} size={40} ring={r.isMe ? '#7C3AED' : undefined} />
         <div className="min-w-0">
-          <Link
-            to={`/investor/${encodeURIComponent(r.email)}`}
-            className="block truncate text-[14.5px] font-semibold text-ink no-underline hover:text-violet"
-          >
-            {r.name}
-            {r.isMe && <span className="ml-1 text-[11px] font-bold text-violet">· YOU</span>}
-          </Link>
+          {r.userId ? (
+            <Link
+              to={`/investor/${r.userId}`}
+              className="block truncate text-[14.5px] font-semibold text-ink no-underline hover:text-violet"
+            >
+              {r.name}
+              {r.isMe && <span className="ml-1 text-[11px] font-bold text-violet">· YOU</span>}
+            </Link>
+          ) : (
+            <span className="block truncate text-[14.5px] font-semibold text-ink-2">{r.name}</span>
+          )}
           <div className="truncate font-mono text-[12.5px] text-ink-3">{r.handle}</div>
         </div>
       </div>

@@ -7,26 +7,26 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "populate": "nodemon src/populateModels.js",
+    "test": "NODE_ENV=test node --test --test-timeout=60000 \"test/*.test.js\"",
+    "populate": "node src/populateModels.js",
     "dev-server": "node ./",
-    "dev-server-development": "nodemon ./"
+    "dev-server-development": "node --watch ./index.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "axios": "^1.2.2",
-    "cors": "^2.8.5",
-    "dotenv": "^16.0.3",
-    "express": "^4.18.2",
-    "mongoose": "^6.8.2",
-    "multer": "^1.4.5-lts.1",
-    "node-cache": "^5.1.2",
-    "node-schedule": "^2.1.1",
-    "url": "^0.11.0"
+    "cors": "^2.8.6",
+    "croner": "^11.2.1",
+    "dotenv": "^16.6.1",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jose": "^6.3.1",
+    "mongoose": "^9.13.6",
+    "node-cache": "^5.1.2"
   },
   "devDependencies": {
-    "nodemon": "^2.0.20"
+    "mongodb-memory-server-core": "^12.1.0"
   }
 }

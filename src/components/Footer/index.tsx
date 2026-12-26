@@ -11,7 +11,7 @@ interface Link {
 }
 interface Props {
     isAuthenticated: boolean;
-};
+}
 
 
 const linksAuth: Link[] = [

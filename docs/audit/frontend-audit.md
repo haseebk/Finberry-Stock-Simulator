@@ -1,5 +1,7 @@
 # Frontend Audit — Finberry Stock Simulator
 
+> **Historical.** This describes the code on the audit date. The authentication, trading, injection, admin and data exposure problems below have since been fixed; `CLAUDE.md` describes the current behaviour.
+
 _Audit date: 2026-08-02. Scope: `src/` (React client). No code was changed to produce this document._
 
 ## Stack

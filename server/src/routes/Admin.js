@@ -1,385 +1,66 @@
-// Express and the routers
-const   express     =   require("express"),
-        router      =   express.Router(),
-        mongoose    =   require("mongoose"),
-        NodeCache   =   require( "node-cache" ),
-        axios       =   require('axios');
+const express = require("express");
+const mongoose = require("mongoose");
+const { HttpError } = require("../lib/errors");
+const input = require("../lib/input");
+const { requireAdmin, requireJobRunner } = require("../middleware/auth");
+const { updateLeaderboards, updateAllLeaderboards } = require("../services/leaderboard");
+const { updateMarketMovers } = require("../services/marketMovers");
+const { createSimulator, createLesson } = require("../services/content");
 
-module.exports  =   router;
+const Simulator = mongoose.model("Simulator");
 
-//for parsing multipart form data (images)
-const   multer  =   require("multer"),
-        storage =   multer.memoryStorage(),
-        upload  =   multer({ storage: storage });
+const router = express.Router();
+module.exports = router;
 
-/* #region Dangerous commands */
+/* #region Jobs - the same work scheduleTasks.js runs, for admins or a scheduler */
 
-// DELETE ALL Schemas (IN REVERSIBLE - Wipe entire  database!!!!)
-router.delete("/schemas", async (req, res) => {
-    if (process.env.REACT_APP_DEVELOPMENT == "true") {
-        try {
-            const relevantCollections = [
-            "articles",
-            "lessons",
-            "lessonprogresses",
-            "badges",
-            "holdings",
-            "paymenthistories",
-            "simulators",
-            "simulatorenrollments",
-            "tradetransactions",
-            "users",
-            "userbadges",
-            "marketmovers",
-            ];
-            
-            let collectionList = await mongoose.connection.db.listCollections().toArray();
-    
-            let deletionStatus = [];
-            collectionList.forEach(function(collection) {       
-                collection = collection.name;            
-                if (relevantCollections.includes(collection)) {
-                    try {
-                        mongoose.connection.db.dropCollection(collection);
-                        deletionStatus.push((collection + " - Success"));
-                    } catch {
-                        deletionStatus.push((collection + " - Failed"));
-                    }
-                } else {
-                    deletionStatus.push((collection + " - Not Present"));
-                }
-            });
-            
-            return res.json({msg: "Schema Deletion Atempt requested.", status: deletionStatus });
-    
-          } catch (e) {
-            return res.status(400).json({ msg: "Collection deletions atempt failed: " + e.message });
-        }
-    } else {
-        return res.status(400).json({ msg: "You do not have permission to use development mode commands."});
-    }
+router.post("/marketmover", requireJobRunner, async (req, res) => {
+    const saved = await updateMarketMovers();
+    res.json({ msg: "Market movers updated.", outputLog: saved });
+});
+
+router.post("/leaderboard", requireJobRunner, async (req, res) => {
+    res.json({ leaderboardCalculationLog: await updateAllLeaderboards() });
+});
+
+router.post("/leaderboard/:simulatorID", requireJobRunner, async (req, res) => {
+    const simulator = await Simulator.findById(
+        input.requiredId(req.params.simulatorID, "Simulator ID")
+    );
+    if (!simulator) throw new HttpError(404, "Simulator with provided ID not found.");
+    res.json({ leaderboardCalculationLog: await updateLeaderboards([simulator]) });
 });
 
 /* #endregion */
 
+/* #region Create several simulators or lessons at once */
 
-
-/* #region Special Events - Market mover, Leaderboard calculations, etc */
-
-// Perform market movers call and data retrieval
-async function updateMarketMovers() {
-    let outputLog = [];
-    await axios
-      .get(
-        `https://api.twelvedata.com/market_movers/stocks?apikey=${process.env.REACT_APP_FINBERRY_TWELVEDATA_API_KEY}&outputsize=5`
-      )
-      .then(async (res) => {
-        let creditsLeft = Number(res.headers["api-credits-left"]);
-        console.log("Market Mover - Credits left for the minute: " + creditsLeft + ". At: " + new Date().toGMTString());
-
-        await axios({
-            method: 'delete',
-            url:
-            process.env.local_route +
-              'game/marketmovers',
-            headers: {},
-            data: {},
-          }).then((result) => {
-            for(let i = 0; i < res.data.values.length; i++) {
-                outputLog.push(res.data.values[i]);
-                axios({
-                    method: 'post',
-                    url:
-                    process.env.local_route +
-                      'game/marketmovers',
-                    headers: {},
-                    data: {
-                        symbol: res.data.values[i].symbol,
-                        name: res.data.values[i].name,
-                        exchange: res.data.values[i].exchange,
-                        datetime: res.data.values[i].datetime,
-                        last: res.data.values[i].last,
-                        high: res.data.values[i].high,
-                        low: res.data.values[i].low,
-                        volume: res.data.values[i].volume,
-                        change: res.data.values[i].change,
-                        percent_change: res.data.values[i].percent_change,
-                    },
-                }).catch((error) => {
-                    outputLog.push(error);
-                })
-            }
-          }).catch((error) => {
-            outputLog.push(error);
-        });
-      })
-      .catch((error) => {
-        outputLog.push(error);
-    })
-
-    return outputLog;
-}
-
-
-// Perform Market Mover calculation
-router.post("/marketmover", async (req, res) => {
-    try {
-        // Perform Market Mover update.
-        let outputLog = await updateMarketMovers();
-        
-        // Log at we have performed an attempted update at time.
-        console.log("Market Movers Update Attempted.");
-        
-        return res.json({ msg: "Market Mover Calculation attempted.", outputLog: outputLog });
-    } catch (e) {
-        return res.status(400).json({ msg: e.message });
-    }
-});
-
-// Price cache - 5 minutes
-const priceCache = new NodeCache({
-    stdTTL: 300
-});
-// Wait for sequencial geting of price data.
-async function getPricedStockInformation(stockDictionary) {
-    return new Promise(async (resolve) => {
-        for (const index of Object.keys(stockDictionary)) {
-            for (const symbol of Object.keys(stockDictionary[index])) {
-                let currentSymbol = symbol;
-                let currentIndex = index;
-                
-                let stringParams = JSON.stringify({
-                    currentSymbol: symbol,
-                    currentIndex: index
-                });
-
-                let value = priceCache.get(stringParams);
-                if (value == undefined){
-                    await axios({
-                        method: 'get',
-                        url: process.env.local_route +
-                        'stock/exist/' + currentSymbol,
-                        params: {},
-                    }).then(async (result) => {
-                        let isAvailable = result.data;
-                
-                        if (isAvailable) {
-                            // Query price information
-                            await axios({
-                                method: 'get',
-                                url: 'https://api.twelvedata.com/price',
-                                params: {
-                                    apikey: process.env.REACT_APP_FINBERRY_TWELVEDATA_API_KEY,
-                                    symbol: currentSymbol,
-                                    exchange: currentIndex,
-                                },
-                            }).then((result) => {
-                                let latestStockPrice = -1; 
-                                let priceResults = result.data; // Those are all the stocks we will need.
-                                let creditsLeft = Number(result.headers["api-credits-left"]);
-                                console.log("Leaderboard Price get - Credits left for the minute: " + creditsLeft + ". At: " + new Date().toGMTString());
-    
-                                if (priceResults["price"]) {
-                                    latestStockPrice = Number(priceResults["price"]);
-                                }
-
-                                if (latestStockPrice >= 0) { // Do not cache negative stock prices
-                                    priceCache.set(stringParams, latestStockPrice);
-                                }
-                                stockDictionary[index][symbol] = latestStockPrice; // Set the found prices
-                            });
-                        }
-                        else {
-                            // priceCache.set(stringParams, -1); No longer caching if retrieve -1 as it just means retrieval failed.
-                            stockDictionary[index][symbol] = -1; // Cannot find price
-                        }
-                    });
-                } else {
-                    stockDictionary[index][symbol] = value; // Set the found prices
-                }
-
-                
+function createMany(create, entryOf, name) {
+    return async (req, res) => {
+        if (!Array.isArray(req.body)) throw new HttpError(400, "A list of entries is required.");
+        const outputLog = [];
+        for (const entry of req.body) {
+            try {
+                outputLog.push(await create(Object(entryOf(Object(entry)))));
+            } catch (e) {
+                const expected = e instanceof HttpError || e.name === "ValidationError";
+                outputLog.push(`${name} not created: ${expected ? e.message : "unexpected error"}`);
             }
         }
-
-        resolve(stockDictionary);
-    });
+        res.json(outputLog);
+    };
 }
 
-// Perform Leaderboard Calculation
-router.post("/leaderboard", async (req, res) => {
-    try {
-        console.log("Leaderboard Update Started.");
+router.post(
+    "/mock/simulator",
+    requireAdmin,
+    createMany(createSimulator, (entry) => entry.simulator, "Simulator")
+);
 
-        let resultLog = {};
-        await axios({
-            method: 'get',
-            url:
-              process.env.local_route +
-              'game/balancecalculation/stocksused',
-            headers: {},
-            data: {},
-        }).then(async (result) => {
-            let stockDictionary = await getPricedStockInformation(result.data);
-            resultLog["stockDictionaryAquired"] = stockDictionary;
-
-            await axios({
-                method: 'post',
-                url:
-                process.env.local_route +
-                    'game/balancecalculation/balance/learderboard',
-                headers: {},
-                data: {
-                    stockInformationTime: Date.now(),
-                    stockDictionary: stockDictionary
-                },
-            }).then(async (result) => {
-                resultLog["leaderboardCalculationLog"] = result.data;
-            });
-        });
-        
-        // Log at we have performed an attempted update at time.
-        console.log("Leaderboard Update Finished. (For all visible leaderboards)");
-
-        return res.json(resultLog);
-    } catch (e) {
-        return res.status(400).json({ msg: e.message });
-    }
-});
-
-// Perform Leaderboard Calculation
-router.post("/leaderboard/:simulatorID", async (req, res) => {
-    if (!req.params.simulatorID) {
-        return res.status(400).json({ msg: "Simulator ID is missing" });
-    }
-
-    try {
-        console.log("Leaderboard Update Started. - For simulator ID of: " + req.params.simulatorID);
-
-        let resultLog = {};
-        await axios({
-            method: 'get',
-            url:
-              process.env.local_route +
-              'game/balancecalculation/stocksused/' + req.params.simulatorID,
-            headers: {},
-            data: {},
-        }).then(async (result) => {
-            let stockDictionary = await getPricedStockInformation(result.data);
-            resultLog["stockDictionaryAquired"] = stockDictionary;
-
-            await axios({
-                method: 'post',
-                url:
-                process.env.local_route +
-                    'game/balancecalculation/balance/learderboard/' + req.params.simulatorID,
-                headers: {},
-                data: {
-                    stockInformationTime: Date.now(),
-                    stockDictionary: stockDictionary
-                },
-            }).then(async (result) => {
-                resultLog["leaderboardCalculationLog"] = result.data;
-            });
-        });
-        
-        // Log at we have performed an attempted update at time.
-        console.log("Leaderboard Update Finished. - For simulator ID of: " + req.params.simulatorID);
-
-        return res.json(resultLog);
-    } catch (e) {
-        return res.status(400).json({ msg: e.message });
-    }
-});
-
-
-
-
-
-
-// // Perform Badge Calculation and assignment - For top members of said leaderboard
-// router.post("/badge/top", async (req, res) => {
-//     try {
-//         console.log("Top badge calculation started");
-
-//         await axios({
-//             method: 'post',
-//             url:
-//             process.env.local_route +
-//                 'game/balancecalculation/balance/learderboard',
-//             headers: {},
-//             data: {
-//                 stockInformationTime: Date.now(),
-//                 stockDictionary: stockDictionary
-//             },
-//         }).then(async (result) => {
-//             resultLog["leaderboardCalculationLog"] = result.data;
-//         });
-
-//         // console.log("Leaderboard Update Started.");
-
-//     } catch (e) {
-//         return res.status(400).json({ msg: e.message });
-//     }
-// });
-
-/* #endregion */
-
-
-/* #region Create mock data */
-
-// Mock Simulators.
-router.post("/mock/simulator", async (req, res) => {
-    let outputLog = [];
-    for (const newEntry of req.body) {
-        try {
-            let simulator = newEntry.simulator;
-            await axios({
-                method: 'post',
-                url:
-                process.env.local_route +
-                    'game/simulator',
-                headers: {},
-                data: simulator,
-            }).then(async (result) => {
-                let newSimulator = result.data;
-                outputLog.push(newSimulator);
-            }).catch((error) => {
-                outputLog.push("Simulator Creation Failure: " + error.message);
-            });
-        } catch (e) {
-            outputLog.push("Invalid Input Style.");
-        }
-    }
-    
-    res.json(outputLog);
-});
-
-// Mock Lessons.
-router.post("/mock/lesson", async (req, res) => {
-    let outputLog = [];
-    for (const newEntry of req.body) {
-        try {
-            let lesson = newEntry.lesson || newEntry.article;
-            await axios({
-                method: 'post',
-                url:
-                process.env.local_route +
-                    'educational/lesson',
-                headers: {},
-                data: lesson,
-            }).then(async (result) => {
-                let newLesson = result.data;
-                outputLog.push(newLesson);
-            }).catch((error) => {
-                outputLog.push("Lesson Creation Failure: " + error.message);
-            });
-        } catch (e) {
-            outputLog.push("Invalid Input Style.");
-        }
-    }
-    
-    res.json(outputLog);
-});
+router.post(
+    "/mock/lesson",
+    requireAdmin,
+    createMany(createLesson, (entry) => entry.lesson || entry.article, "Lesson")
+);
 
 /* #endregion */
