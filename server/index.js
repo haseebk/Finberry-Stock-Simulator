@@ -21,9 +21,16 @@ require("./src/models/MarketMovers");
 require('dotenv').config();
 
 // Routes
-process.env.local_route = process.env.REACT_APP_FINBERRY_DEVELOPMENT === 'true'
-    ? 'http://localhost:5000/'
-    : 'https://finberry-stock-simulator-server.vercel.app/';
+// Base URL the server uses to call itself. SERVER_URL wins; on Vercel it falls back
+// to this project's own production domain, so it never calls another deployment.
+const PORT = process.env.PORT || 5000;
+const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const serverUrl =
+    process.env.SERVER_URL ||
+    (process.env.REACT_APP_FINBERRY_DEVELOPMENT !== 'true' && vercelHost
+        ? `https://${vercelHost}`
+        : `http://localhost:${PORT}`);
+process.env.local_route = serverUrl.replace(/\/*$/, '/');
 
 if (process.env.REACT_APP_DEVELOPMENT == "true") {
   console.log("Developement mode is Enabled.");
@@ -61,7 +68,6 @@ app.use("/admin", Admin);
 app.use("/stock", Stock);
 
 // Launching Server
-const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`server started on ${PORT}`));
 
 module.exports = app;
